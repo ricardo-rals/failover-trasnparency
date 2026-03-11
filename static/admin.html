@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SD — Admin: Transparência nas Falhas</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-primary: #0a0e17;
+      --bg-secondary: #111827;
+      --bg-card: #151d2e;
+      --bg-card-hover: #1a2438;
+      --border: #1e2d45;
+      --border-active: #2d4a73;
+      --text-primary: #e2e8f0;
+      --text-secondary: #8899aa;
+      --text-dim: #4a5568;
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.15);
+      --green: #22c55e;
+      --green-glow: rgba(34, 197, 94, 0.15);
+      --red: #ef4444;
+      --red-glow: rgba(239, 68, 68, 0.15);
+      --yellow: #eab308;
+      --yellow-glow: rgba(234, 179, 8, 0.15);
+      --orange: #f97316;
+      --purple: #a855f7;
+      --purple-glow: rgba(168, 85, 247, 0.15);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ===== HEADER ===== */
+    .header {
+      padding: 18px 32px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-secondary);
+    }
+
+    .header-left { display: flex; align-items: center; gap: 16px; }
+
+    .header-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--purple);
+      background: var(--purple-glow);
+      padding: 4px 10px;
+      border-radius: 4px;
+      border: 1px solid rgba(168, 85, 247, 0.25);
+    }
+
+    .header h1 {
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .header h1 span { color: var(--text-secondary); font-weight: 400; }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .nav-link {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--text-dim);
+      text-decoration: none;
+      padding: 5px 12px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      transition: all 0.2s;
+    }
+    .nav-link:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .ws-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .ws-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--red);
+      transition: background 0.3s;
+    }
+
+    .ws-dot.connected { background: var(--green); box-shadow: 0 0 8px var(--green-glow); }
+
+    /* ===== LAYOUT ===== */
+    .container {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0;
+      height: calc(100vh - 65px);
+    }
+
+    .panel {
+      padding: 24px;
+      overflow-y: auto;
+    }
+
+    .panel-left { border-right: 1px solid var(--border); }
+
+    .section-title {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-title::before {
+      content: '';
+      width: 3px; height: 14px;
+      background: var(--purple);
+      border-radius: 2px;
+    }
+
+    /* ===== REPLICAS GRID ===== */
+    .replicas-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 28px;
+    }
+
+    .replica-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px 20px;
+      transition: all 0.3s;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .replica-card.healthy {
+      border-color: rgba(34, 197, 94, 0.3);
+      background: linear-gradient(135deg, var(--bg-card), rgba(34, 197, 94, 0.04));
+    }
+
+    .replica-card.unhealthy {
+      border-color: rgba(239, 68, 68, 0.3);
+      background: linear-gradient(135deg, var(--bg-card), rgba(239, 68, 68, 0.04));
+    }
+
+    .replica-info { display: flex; flex-direction: column; gap: 4px; }
+
+    .replica-name {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .replica-addr {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .replica-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .replica-status {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      padding: 3px 10px;
+      border-radius: 4px;
+    }
+
+    .replica-status.online {
+      color: var(--green);
+      background: var(--green-glow);
+      border: 1px solid rgba(34, 197, 94, 0.25);
+    }
+
+    .replica-status.offline {
+      color: var(--red);
+      background: var(--red-glow);
+      border: 1px solid rgba(239, 68, 68, 0.25);
+      animation: blink 2s infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .replica-uptime {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: var(--text-dim);
+    }
+
+    /* ===== STATS ROW ===== */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 28px;
+    }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      text-align: center;
+    }
+
+    .stat-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .stat-value.green { color: var(--green); }
+    .stat-value.red { color: var(--red); }
+
+    .stat-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: var(--text-dim);
+      margin-top: 4px;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+
+    /* ===== DOWNLOAD MONITOR ===== */
+    .download-monitor {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+    }
+
+    .monitor-idle {
+      text-align: center;
+      padding: 24px;
+      color: var(--text-dim);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+    }
+
+    .monitor-active { display: none; }
+    .monitor-active.show { display: block; }
+
+    .monitor-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .monitor-filename {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .monitor-replica {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--accent);
+      background: var(--accent-glow);
+      padding: 3px 8px;
+      border-radius: 4px;
+    }
+
+    .monitor-replica.failover {
+      color: var(--orange);
+      background: rgba(249, 115, 22, 0.15);
+      animation: pulse 1s ease-in-out infinite;
+    }
+
+    .monitor-replica.complete {
+      color: var(--green);
+      background: var(--green-glow);
+    }
+
+    .progress-container {
+      background: var(--bg-primary);
+      border-radius: 6px;
+      height: 24px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--purple), var(--accent));
+      border-radius: 5px;
+      transition: width 0.15s ease;
+      position: relative;
+    }
+
+    .progress-bar.failover {
+      background: linear-gradient(90deg, var(--orange), var(--yellow));
+    }
+
+    .progress-bar.complete {
+      background: linear-gradient(90deg, var(--green), #34d399);
+    }
+
+    .progress-bar::after {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1) 50%, transparent);
+      animation: shimmer 2s infinite;
+    }
+
+    @keyframes shimmer {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+
+    .progress-stats {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 10px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+    }
+
+    .progress-percent { font-weight: 700; font-size: 20px; color: var(--purple); }
+    .progress-percent.complete { color: var(--green); }
+    .progress-bytes { color: var(--text-secondary); align-self: flex-end; }
+
+    /* ===== LOG PANEL ===== */
+    .log-panel {
+      background: var(--bg-primary);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      height: calc(100% - 50px);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .log-toolbar {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .log-counter {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .btn-clear {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      padding: 4px 10px;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-clear:hover {
+      border-color: var(--text-secondary);
+      color: var(--text-secondary);
+    }
+
+    .log-entries {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 0;
+      scroll-behavior: smooth;
+    }
+
+    .log-entry {
+      padding: 5px 16px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      line-height: 1.6;
+      display: flex;
+      gap: 10px;
+      animation: logIn 0.2s ease-out;
+    }
+
+    @keyframes logIn {
+      from { opacity: 0; transform: translateY(3px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .log-entry:hover { background: rgba(255,255,255,0.02); }
+
+    .log-time { color: var(--text-dim); white-space: nowrap; }
+    .log-level {
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      min-width: 52px;
+      text-align: center;
+    }
+    .log-level.info { color: var(--accent); }
+    .log-level.warn { color: var(--yellow); }
+    .log-level.error { color: var(--red); }
+    .log-level.success { color: var(--green); }
+    .log-msg { color: var(--text-secondary); word-break: break-word; }
+    .log-entry:has(.log-level.error) .log-msg { color: var(--red); }
+    .log-entry:has(.log-level.success) .log-msg { color: var(--green); }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 32px 24px;
+      color: var(--text-dim);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+    }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg-primary); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--border-active); }
+
+    @media (max-width: 900px) {
+      .container { grid-template-columns: 1fr; height: auto; }
+      .panel-left { border-right: none; border-bottom: 1px solid var(--border); }
+      .log-panel { height: 50vh; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="header">
+    <div class="header-left">
+      <span class="header-badge">Admin</span>
+      <h1>Servidor Central <span>— Transparência nas Falhas</span></h1>
+    </div>
+    <div class="header-right">
+      <a class="nav-link" href="/user">→ Ir para Cliente</a>
+      <div class="ws-status">
+        <div class="ws-dot" id="wsDot"></div>
+        <span id="wsLabel">Desconectado</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="container">
+
+    <!-- LEFT PANEL: Replicas + Monitor -->
+    <div class="panel panel-left">
+
+      <!-- Stats -->
+      <div class="section-title">Resumo do Sistema</div>
+      <div class="stats-row" style="margin-bottom: 28px;">
+        <div class="stat-card">
+          <div class="stat-value green" id="statOnline">—</div>
+          <div class="stat-label">Online</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value red" id="statOffline">—</div>
+          <div class="stat-label">Offline</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="statTotal">—</div>
+          <div class="stat-label">Total</div>
+        </div>
+      </div>
+
+      <!-- Replicas -->
+      <div class="section-title">Réplicas</div>
+      <div class="replicas-grid" id="replicasGrid">
+        <div class="empty-state">Aguardando conexão SSE...</div>
+      </div>
+
+      <!-- Download Monitor -->
+      <div class="section-title">Monitor de Download</div>
+      <div class="download-monitor">
+        <div class="monitor-idle" id="monitorIdle">Nenhum download em andamento</div>
+        <div class="monitor-active" id="monitorActive">
+          <div class="monitor-header">
+            <span class="monitor-filename" id="monitorFilename">—</span>
+            <span class="monitor-replica" id="monitorReplica">—</span>
+          </div>
+          <div class="progress-container">
+            <div class="progress-bar" id="progressBar" style="width: 0%"></div>
+          </div>
+          <div class="progress-stats">
+            <span class="progress-percent" id="progressPercent">0%</span>
+            <span class="progress-bytes" id="progressBytes">0 B / 0 B</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- RIGHT PANEL: Event Log -->
+    <div class="panel">
+      <div class="section-title">Log de Eventos do Sistema</div>
+      <div class="log-panel">
+        <div class="log-toolbar">
+          <span class="log-counter" id="logCounter">0 eventos</span>
+          <button class="btn-clear" onclick="clearLogs()">Limpar</button>
+        </div>
+        <div class="log-entries" id="logEntries"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    let logCount = 0;
+
+    // ===== SSE =====
+    function connectSSE() {
+      const evtSource = new EventSource('/events');
+
+      evtSource.onopen = () => {
+        document.getElementById('wsDot').classList.add('connected');
+        document.getElementById('wsLabel').textContent = 'Conectado';
+        addLog('info', 'Admin conectado ao Coordinator via SSE');
+        loadReplicas();
+      };
+
+      evtSource.onerror = () => {
+        document.getElementById('wsDot').classList.remove('connected');
+        document.getElementById('wsLabel').textContent = 'Reconectando...';
+      };
+
+      evtSource.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        handleMessage(data);
+      };
+    }
+
+    function handleMessage(data) {
+      switch (data.type) {
+        case 'log':
+          addLog(data.level || 'info', data.message);
+          break;
+        case 'progress':
+          showMonitor(data);
+          break;
+        case 'failover':
+          handleFailover(data);
+          break;
+        case 'complete':
+          handleComplete(data);
+          break;
+        case 'error':
+          handleError(data);
+          break;
+      }
+    }
+
+    // ===== REPLICAS =====
+    async function loadReplicas() {
+      try {
+        const resp = await fetch('/api/replicas');
+        const replicas = await resp.json();
+        renderReplicas(replicas);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function renderReplicas(replicas) {
+      const grid = document.getElementById('replicasGrid');
+      const online = replicas.filter(r => r.healthy).length;
+      const offline = replicas.length - online;
+
+      document.getElementById('statOnline').textContent = online;
+      document.getElementById('statOffline').textContent = offline;
+      document.getElementById('statTotal').textContent = replicas.length;
+
+      grid.innerHTML = replicas.map(r => `
+        <div class="replica-card ${r.healthy ? 'healthy' : 'unhealthy'}">
+          <div class="replica-info">
+            <div class="replica-name">${r.name}</div>
+            <div class="replica-addr">${r.address}</div>
+          </div>
+          <div class="replica-right">
+            <span class="replica-status ${r.healthy ? 'online' : 'offline'}">
+              ${r.healthy ? '● ONLINE' : '● OFFLINE'}
+            </span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    setInterval(loadReplicas, 2000);
+
+    // ===== DOWNLOAD MONITOR =====
+    function showMonitor(data) {
+      document.getElementById('monitorIdle').style.display = 'none';
+      document.getElementById('monitorActive').classList.add('show');
+
+      document.getElementById('monitorFilename').textContent = data.fileName || '—';
+
+      const replica = document.getElementById('monitorReplica');
+      replica.textContent = data.currentReplica || '—';
+      replica.className = 'monitor-replica';
+
+      const bar = document.getElementById('progressBar');
+      const pct = Math.min(data.percent || 0, 100).toFixed(1);
+      bar.style.width = pct + '%';
+      document.getElementById('progressPercent').textContent = pct + '%';
+      document.getElementById('progressBytes').textContent =
+        `${formatBytes(data.bytesReceived || 0)} / ${formatBytes(data.totalBytes || 0)}`;
+    }
+
+    function handleFailover(data) {
+      showMonitor(data);
+      document.getElementById('progressBar').className = 'progress-bar failover';
+      const replica = document.getElementById('monitorReplica');
+      replica.className = 'monitor-replica failover';
+      replica.textContent = '⚡ ' + (data.currentReplica || 'FAILOVER...');
+    }
+
+    function handleComplete(data) {
+      showMonitor(data);
+      document.getElementById('progressBar').style.width = '100%';
+      document.getElementById('progressBar').className = 'progress-bar complete';
+      document.getElementById('progressPercent').textContent = '100%';
+      document.getElementById('progressPercent').className = 'progress-percent complete';
+      document.getElementById('progressBytes').textContent =
+        `${formatBytes(data.totalBytes)} / ${formatBytes(data.totalBytes)}`;
+      const replica = document.getElementById('monitorReplica');
+      replica.textContent = '✓ Completo';
+      replica.className = 'monitor-replica complete';
+
+      setTimeout(() => {
+        document.getElementById('monitorIdle').style.display = 'block';
+        document.getElementById('monitorActive').classList.remove('show');
+        document.getElementById('progressBar').style.width = '0%';
+        document.getElementById('progressBar').className = 'progress-bar';
+        document.getElementById('progressPercent').className = 'progress-percent';
+      }, 5000);
+    }
+
+    function handleError(data) {
+      document.getElementById('progressBar').style.background = 'var(--red)';
+      document.getElementById('monitorReplica').textContent = '✗ Erro';
+      setTimeout(() => {
+        document.getElementById('monitorIdle').style.display = 'block';
+        document.getElementById('monitorActive').classList.remove('show');
+        document.getElementById('progressBar').style.width = '0%';
+        document.getElementById('progressBar').style.background = '';
+        document.getElementById('progressBar').className = 'progress-bar';
+      }, 4000);
+    }
+
+    // ===== LOG =====
+    function addLog(level, message) {
+      const container = document.getElementById('logEntries');
+      const now = new Date();
+      const time = now.toLocaleTimeString('pt-BR', { hour12: false }) +
+                   '.' + String(now.getMilliseconds()).padStart(3, '0');
+
+      const label = { info: 'INFO', warn: 'WARN', error: 'ERRO', success: ' OK ' }[level] || 'INFO';
+
+      const entry = document.createElement('div');
+      entry.className = 'log-entry';
+      entry.innerHTML = `
+        <span class="log-time">${time}</span>
+        <span class="log-level ${level}">${label}</span>
+        <span class="log-msg">${escapeHtml(message)}</span>
+      `;
+      container.appendChild(entry);
+      container.scrollTop = container.scrollHeight;
+      logCount++;
+      document.getElementById('logCounter').textContent = `${logCount} evento${logCount !== 1 ? 's' : ''}`;
+    }
+
+    function clearLogs() {
+      document.getElementById('logEntries').innerHTML = '';
+      logCount = 0;
+      document.getElementById('logCounter').textContent = '0 eventos';
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes || bytes === 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    connectSSE();
+  </script>
+</body>
+</html>

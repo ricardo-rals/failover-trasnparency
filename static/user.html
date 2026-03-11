@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SD — Download: Transparência nas Falhas</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-primary: #0a0e17;
+      --bg-secondary: #111827;
+      --bg-card: #151d2e;
+      --bg-card-hover: #1a2438;
+      --border: #1e2d45;
+      --border-active: #2d4a73;
+      --text-primary: #e2e8f0;
+      --text-secondary: #8899aa;
+      --text-dim: #4a5568;
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.15);
+      --green: #22c55e;
+      --green-glow: rgba(34, 197, 94, 0.15);
+      --red: #ef4444;
+      --red-glow: rgba(239, 68, 68, 0.15);
+      --yellow: #eab308;
+      --orange: #f97316;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ===== HEADER ===== */
+    .header {
+      padding: 18px 32px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-secondary);
+    }
+
+    .header-left { display: flex; align-items: center; gap: 16px; }
+
+    .header-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: var(--accent-glow);
+      padding: 4px 10px;
+      border-radius: 4px;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+
+    .header h1 {
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .header h1 span { color: var(--text-secondary); font-weight: 400; }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .nav-link {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--text-dim);
+      text-decoration: none;
+      padding: 5px 12px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      transition: all 0.2s;
+    }
+    .nav-link:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .ws-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .ws-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--red);
+      transition: background 0.3s;
+    }
+
+    .ws-dot.connected { background: var(--green); box-shadow: 0 0 8px var(--green-glow); }
+
+    /* ===== LAYOUT ===== */
+    .container {
+      display: flex;
+      justify-content: center;
+      height: calc(100vh - 65px);
+      overflow-y: auto;
+    }
+
+    .panel {
+      padding: 32px;
+      width: 100%;
+      max-width: 720px;
+    }
+
+    .section-title {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-title::before {
+      content: '';
+      width: 3px; height: 14px;
+      background: var(--accent);
+      border-radius: 2px;
+    }
+
+    /* ===== FILES ===== */
+    .files-list { display: flex; flex-direction: column; gap: 8px; }
+
+    .file-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 18px;
+      transition: all 0.2s;
+    }
+
+    .file-item:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-active);
+    }
+
+    .file-info { display: flex; align-items: center; gap: 12px; }
+
+    .file-icon {
+      width: 38px; height: 38px;
+      background: var(--accent-glow);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+
+    .file-name {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .file-size {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-top: 2px;
+    }
+
+    .btn-download {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 8px 18px;
+      border: 1px solid var(--accent);
+      background: transparent;
+      color: var(--accent);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s;
+      letter-spacing: 0.3px;
+    }
+
+    .btn-download:hover {
+      background: var(--accent);
+      color: var(--bg-primary);
+    }
+
+    .btn-download:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .btn-download:disabled:hover {
+      background: transparent;
+      color: var(--accent);
+    }
+
+    .btn-cancel {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 8px 18px;
+      border: 1px solid var(--red);
+      background: transparent;
+      color: var(--red);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s;
+      letter-spacing: 0.3px;
+      display: none;
+    }
+
+    .btn-cancel:hover {
+      background: var(--red);
+      color: var(--bg-primary);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 48px 24px;
+      color: var(--text-dim);
+    }
+
+    .empty-state .icon { font-size: 32px; margin-bottom: 12px; }
+    .empty-state p { font-size: 13px; }
+
+    /* ===== DOWNLOAD PROGRESS ===== */
+    .download-section { margin-top: 28px; }
+
+    .download-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+      display: none;
+    }
+
+    .download-card.active { display: block; }
+
+    .download-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .download-filename {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .download-replica {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--accent);
+      background: var(--accent-glow);
+      padding: 3px 8px;
+      border-radius: 4px;
+    }
+
+    .download-replica.failover {
+      color: var(--orange);
+      background: rgba(249, 115, 22, 0.15);
+      animation: pulse 1s ease-in-out infinite;
+    }
+
+    .progress-container {
+      background: var(--bg-primary);
+      border-radius: 6px;
+      height: 28px;
+      overflow: hidden;
+      position: relative;
+      border: 1px solid var(--border);
+    }
+
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), #818cf8);
+      border-radius: 5px;
+      transition: width 0.15s ease;
+      position: relative;
+    }
+
+    .progress-bar.failover {
+      background: linear-gradient(90deg, var(--orange), var(--yellow));
+    }
+
+    .progress-bar.complete {
+      background: linear-gradient(90deg, var(--green), #34d399);
+    }
+
+    .progress-bar.cancelled {
+      background: var(--red);
+    }
+
+    .progress-bar::after {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.08) 50%, transparent);
+      animation: shimmer 2s infinite;
+    }
+
+    @keyframes shimmer {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+
+    .progress-stats {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 10px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+    }
+
+    .progress-percent {
+      font-weight: 700;
+      font-size: 22px;
+      color: var(--accent);
+    }
+
+    .progress-percent.complete { color: var(--green); }
+    .progress-bytes { color: var(--text-secondary); }
+
+    /* ===== ALERTS ===== */
+    .alert {
+      display: none;
+      margin-top: 14px;
+      border-radius: 6px;
+      padding: 10px 14px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+    }
+
+    .alert.show { display: flex; align-items: center; gap: 10px; }
+
+    .alert-failover {
+      background: rgba(249, 115, 22, 0.08);
+      border: 1px solid rgba(249, 115, 22, 0.3);
+      color: var(--orange);
+    }
+
+    .alert-cancelled {
+      background: rgba(239, 68, 68, 0.08);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: var(--red);
+    }
+
+    .download-actions {
+      margin-top: 14px;
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg-primary); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--border-active); }
+
+    @media (max-width: 900px) {
+      .panel { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="header">
+    <div class="header-left">
+      <span class="header-badge">Cliente</span>
+      <h1>Download de Arquivos <span>— Transparência nas Falhas</span></h1>
+    </div>
+    <div class="header-right">
+      <a class="nav-link" href="/admin">→ Painel Admin</a>
+      <div class="ws-status">
+        <div class="ws-dot" id="wsDot"></div>
+        <span id="wsLabel">Desconectado</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="container">
+
+    <div class="panel">
+
+      <div class="section-title">Arquivos Disponíveis</div>
+      <div class="files-list" id="filesList">
+        <div class="empty-state">
+          <div class="icon">📂</div>
+          <p>Carregando arquivos...</p>
+        </div>
+      </div>
+
+      <div class="download-section">
+        <div class="section-title">Download em Progresso</div>
+        <div class="download-card" id="downloadCard">
+          <div class="download-header">
+            <span class="download-filename" id="downloadFilename">—</span>
+            <span class="download-replica" id="downloadReplica">—</span>
+          </div>
+          <div class="progress-container">
+            <div class="progress-bar" id="progressBar" style="width: 0%"></div>
+          </div>
+          <div class="progress-stats">
+            <span class="progress-percent" id="progressPercent">0%</span>
+            <span class="progress-bytes" id="progressBytes">0 B / 0 B</span>
+          </div>
+          <div class="alert alert-failover" id="failoverAlert">
+            <span>⚡</span>
+            <span id="failoverMsg">Failover detectado — conectando à réplica alternativa...</span>
+          </div>
+          <div class="alert alert-cancelled" id="cancelledAlert">
+            <span>✕</span>
+            <span>Download cancelado — nenhum byte foi salvo em disco.</span>
+          </div>
+          <div class="download-actions">
+            <button class="btn-cancel" id="cancelBtn" onclick="cancelDownload()">✕ Cancelar</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+
+  </div>
+
+  <script>
+    let isDownloading = false;
+    let abortController = null;
+
+    // ===== SSE =====
+    function connectSSE() {
+      const evtSource = new EventSource('/events');
+
+      evtSource.onopen = () => {
+        document.getElementById('wsDot').classList.add('connected');
+        document.getElementById('wsLabel').textContent = 'Conectado';
+        loadFiles();
+      };
+
+      evtSource.onerror = () => {
+        document.getElementById('wsDot').classList.remove('connected');
+        document.getElementById('wsLabel').textContent = 'Reconectando...';
+      };
+
+      evtSource.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        handleMessage(data);
+      };
+    }
+
+    function handleMessage(data) {
+      switch (data.type) {
+        case 'log':       break;
+        case 'progress':  updateProgress(data); break;
+        case 'failover':  handleFailover(data); break;
+        case 'complete':  handleComplete(data); break;
+        case 'error':     handleError(data); break;
+        case 'cancelled': handleCancelled(data); break;
+      }
+    }
+
+    // ===== FILE LIST =====
+    async function loadFiles() {
+      try {
+        const resp = await fetch('/api/files');
+        const files = await resp.json();
+        renderFiles(files);
+      } catch (err) {
+        document.getElementById('filesList').innerHTML = `
+          <div class="empty-state">
+            <div class="icon">⚠️</div>
+            <p>Erro ao carregar arquivos</p>
+          </div>`;
+      }
+    }
+
+    function renderFiles(files) {
+      const container = document.getElementById('filesList');
+      if (!files || files.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="icon">📂</div>
+            <p>Nenhum arquivo disponível nas réplicas.</p>
+          </div>`;
+        return;
+      }
+      container.innerHTML = files.map(file => `
+        <div class="file-item">
+          <div class="file-info">
+            <div class="file-icon">📄</div>
+            <div>
+              <div class="file-name">${escapeHtml(file.name)}</div>
+              <div class="file-size">${formatBytes(file.size)}</div>
+            </div>
+          </div>
+          <button class="btn-download" onclick="startDownload('${escapeHtml(file.name)}')"
+                  ${isDownloading ? 'disabled' : ''}>
+            Download
+          </button>
+        </div>
+      `).join('');
+    }
+
+    // ===== DOWNLOAD =====
+    async function startDownload(filename) {
+      if (isDownloading) return;
+      isDownloading = true;
+      abortController = new AbortController();
+
+      // Reset card UI
+      const card = document.getElementById('downloadCard');
+      card.classList.add('active');
+      document.getElementById('downloadFilename').textContent = filename;
+      document.getElementById('downloadReplica').textContent = 'Conectando...';
+      document.getElementById('downloadReplica').className = 'download-replica';
+      document.getElementById('progressBar').style.width = '0%';
+      document.getElementById('progressBar').className = 'progress-bar';
+      document.getElementById('progressPercent').textContent = '0%';
+      document.getElementById('progressPercent').className = 'progress-percent';
+      document.getElementById('progressBytes').textContent = '0 B / 0 B';
+      document.getElementById('failoverAlert').classList.remove('show');
+      document.getElementById('cancelledAlert').classList.remove('show');
+      document.getElementById('cancelBtn').style.display = 'inline-block';
+      document.querySelectorAll('.btn-download').forEach(btn => btn.disabled = true);
+
+      try {
+        const resp = await fetch(`/api/download/${encodeURIComponent(filename)}`, {
+          signal: abortController.signal
+        });
+
+        if (!resp.ok) {
+          throw new Error('server-error');
+        }
+
+        // Buffer entire response in memory — nothing touches disk until the blob is ready.
+        // If cancelled mid-way, the AbortError fires and the partial data is discarded.
+        const blob = await resp.blob();
+
+        // Trigger the browser Save dialog only after full download
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        // SSE 'complete' already updated the visual — just re-enable buttons
+        resetState();
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          showCancelledUI();
+        }
+        // For server errors, SSE 'error' already updated visual; just reset state
+        resetState();
+      }
+    }
+
+    function cancelDownload() {
+      if (abortController) {
+        abortController.abort();
+        abortController = null;
+      }
+    }
+
+    function resetState() {
+      isDownloading = false;
+      abortController = null;
+      document.getElementById('cancelBtn').style.display = 'none';
+      document.querySelectorAll('.btn-download').forEach(btn => btn.disabled = false);
+    }
+
+    function showCancelledUI() {
+      document.getElementById('progressBar').className = 'progress-bar cancelled';
+      document.getElementById('downloadReplica').textContent = '✕ Cancelado';
+      document.getElementById('downloadReplica').className = 'download-replica';
+      document.getElementById('cancelledAlert').classList.add('show');
+      document.getElementById('failoverAlert').classList.remove('show');
+    }
+
+    function updateProgress(data) {
+      const card = document.getElementById('downloadCard');
+      if (!card.classList.contains('active') && data.fileName) {
+        card.classList.add('active');
+        document.getElementById('downloadFilename').textContent = data.fileName;
+        document.getElementById('progressBar').className = 'progress-bar';
+        document.getElementById('failoverAlert').classList.remove('show');
+        document.getElementById('cancelledAlert').classList.remove('show');
+        isDownloading = true;
+        document.querySelectorAll('.btn-download').forEach(btn => btn.disabled = true);
+      }
+      const pct = Math.min(data.percent || 0, 100).toFixed(1);
+      document.getElementById('progressBar').style.width = pct + '%';
+      document.getElementById('progressPercent').textContent = pct + '%';
+      document.getElementById('progressBytes').textContent =
+        `${formatBytes(data.bytesReceived)} / ${formatBytes(data.totalBytes)}`;
+      if (data.currentReplica) {
+        document.getElementById('downloadReplica').textContent = data.currentReplica;
+      }
+    }
+
+    function handleFailover(data) {
+      document.getElementById('progressBar').className = 'progress-bar failover';
+      const replica = document.getElementById('downloadReplica');
+      replica.className = 'download-replica failover';
+      replica.textContent = '⚡ ' + (data.currentReplica || 'FAILOVER...');
+
+      const alert = document.getElementById('failoverAlert');
+      alert.classList.add('show');
+      document.getElementById('failoverMsg').textContent =
+        `Failover detectado — continuando de ${formatBytes(data.bytesReceived)} via ${data.currentReplica || 'réplica alternativa'}`;
+
+      updateProgress(data);
+    }
+
+    function handleComplete(data) {
+      document.getElementById('progressBar').style.width = '100%';
+      document.getElementById('progressBar').className = 'progress-bar complete';
+      document.getElementById('progressPercent').textContent = '100%';
+      document.getElementById('progressPercent').className = 'progress-percent complete';
+      document.getElementById('progressBytes').textContent =
+        `${formatBytes(data.totalBytes)} / ${formatBytes(data.totalBytes)}`;
+      document.getElementById('downloadReplica').textContent = '✓ Completo';
+      document.getElementById('downloadReplica').className = 'download-replica';
+      document.getElementById('cancelBtn').style.display = 'none';
+      // resetState() is called by the fetch promise after the blob download triggers
+    }
+
+    function handleError(data) {
+      document.getElementById('progressBar').className = 'progress-bar cancelled';
+      document.getElementById('downloadReplica').textContent = '✗ Erro';
+      document.getElementById('downloadReplica').className = 'download-replica';
+      // resetState() is called by the fetch promise catch block
+    }
+
+    function handleCancelled(data) {
+      // SSE fired: server confirmed the cancellation.
+      // showCancelledUI() and resetState() are called by the fetch AbortError catch.
+      // This handler is just a no-op fallback for edge cases.
+      if (isDownloading) {
+        showCancelledUI();
+        resetState();
+      }
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes || bytes === 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    connectSSE();
+  </script>
+</body>
+</html>

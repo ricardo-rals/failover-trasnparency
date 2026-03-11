@@ -1,0 +1,11 @@
+# Compiled binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Large test/demo files served by replicas
+shared/files/
