@@ -40,6 +40,31 @@ MÁQUINAS 4 e 5 → apenas abrem o browser
 
 ---
 
+## Rotas da API
+
+O sistema expõe as seguintes rotas da API para comunicação interna e interfaces web:
+
+### Coordinator (Máquina 1)
+
+| Rota | Método | Descrição |
+|---|---|---|
+| `/user` | GET | Interface do cliente (HTML) |
+| `/admin` | GET | Interface do operador (HTML) |
+| `/api/files` | GET | Lista os arquivos disponíveis (proxy para uma réplica) |
+| `/api/replicas` | GET | Status atual de todas as réplicas |
+| `/api/download/{arquivo}` | GET | Download com failover automático |
+| `/events` | GET | Stream SSE de eventos em tempo real |
+
+### Réplica (Máquinas 2 e 3)
+
+| Rota | Método | Descrição |
+|---|---|---|
+| `/health` | GET | Retorna `{"status":"ok"}` — usado pelo health check |
+| `/files` | GET | Lista os arquivos em `shared/files/` |
+| `/download/{arquivo}` | GET/HEAD | Serve o arquivo, com suporte a Range Requests |
+
+---
+
 ## Qual IP usar para acessar?
 
 > **Sempre o IP da Máquina 1 (Coordinator).**

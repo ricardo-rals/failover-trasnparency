@@ -1,3 +1,9 @@
+// Replica Server — Failover Transparency
+//
+// Servidor de arquivos secundário. Pode ser executado em múltiplas máquinas
+// ou portas diferentes. Expõe endpoints de saúde, listagem e download com
+// suporte a Range Requests, permitindo que o coordinator retome transferências
+// de qualquer ponto do arquivo.
 package main
 
 import (
@@ -16,18 +22,20 @@ import (
 )
 
 var (
-	port     string
-	filesDir string
-	delay    time.Duration
-	name     string
+	port     string        // porta de escuta da réplica
+	filesDir string        // diretório com os arquivos a servir
+	delay    time.Duration // delay artificial por chunk (para demonstração)
+	name     string        // nome identificador desta réplica
 )
 
-// FileInfo represents a file available for download
+// FileInfo contém metadados básicos de um arquivo disponível para download.
 type FileInfo struct {
 	Name string `json:"name"`
 	Size int64  `json:"size"`
 }
 
+// main inicializa a réplica: lê flags de configuração, garante que o diretório
+// de arquivos existe, registra as rotas e sobe o servidor HTTP.
 func main() {
 	flag.StringVar(&port, "port", "9001", "Port to listen on")
 	flag.StringVar(&filesDir, "dir", "./shared/files", "Directory containing files to serve")
@@ -39,23 +47,22 @@ func main() {
 		name = "replica-" + port
 	}
 
-	// Ensure files directory exists
+	// Cria o diretório de arquivos se não existir.
 	if err := os.MkdirAll(filesDir, 0755); err != nil {
 		log.Fatalf("[%s] Failed to create files directory: %v", name, err)
 	}
 
 	mux := http.NewServeMux()
 
-	// Health check endpoint
+	// GET /health — verificação de saúde usada pelo coordinator.
 	mux.HandleFunc("/health", handleHealth)
 
-	// List available files
+	// GET /files — lista os arquivos disponíveis nesta réplica.
 	mux.HandleFunc("/files", handleListFiles)
 
-	// Download file with Range Request support
+	// GET /download/{filename} — serve o arquivo com suporte a Range Requests.
 	mux.HandleFunc("/download/", handleDownload)
 
-	// Get local IP
 	localIP := getLocalIP()
 
 	log.Printf("╔══════════════════════════════════════════╗")
@@ -67,7 +74,7 @@ func main() {
 
 	server := &http.Server{
 		Addr:    ":" + port,
-		Handler: corsMiddleware(mux),
+		Handler: corsMiddleware(mux), // aplica CORS em todas as rotas
 	}
 
 	if err := server.ListenAndServe(); err != nil {
@@ -75,6 +82,9 @@ func main() {
 	}
 }
 
+// corsMiddleware adiciona os headers CORS necessários para que o coordinator
+// (em host/porta diferente) possa fazer requisições a esta réplica via browser.
+// Também responde OPTIONS (preflight) com 200 imediatamente.
 func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -89,6 +99,9 @@ func corsMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+// handleHealth responde ao health check do coordinator com status JSON.
+// O coordinator usa este endpoint a cada `health-interval` para determinar
+// se a réplica está online e elegível para receber requisições de download.
 func handleHealth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
@@ -100,6 +113,8 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleListFiles lista todos os arquivos (não-diretórios) presentes em filesDir.
+// O coordinator faz proxy desta listagem para o cliente via /api/files.
 func handleListFiles(w http.ResponseWriter, r *http.Request) {
 	entries, err := os.ReadDir(filesDir)
 	if err != nil {
@@ -125,8 +140,17 @@ func handleListFiles(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(files)
 }
 
+// handleDownload serve um arquivo com suporte completo a Range Requests (RFC 7233).
+//
+// Quando o coordinator faz failover, ele requisita o arquivo com o header
+// "Range: bytes=N-" onde N é o byte onde o download anterior parou.
+// Esta função posiciona o cursor do arquivo no byte N e envia apenas o restante,
+// garantindo que o cliente receba o arquivo completo sem lacunas ou duplicações.
+//
+// Proteção contra path traversal: valida que o caminho resultante está dentro
+// de filesDir antes de abrir o arquivo.
 func handleDownload(w http.ResponseWriter, r *http.Request) {
-	// Extract filename from path: /download/{filename}
+	// Extrai o nome do arquivo da URL: /download/{filename}
 	filename := strings.TrimPrefix(r.URL.Path, "/download/")
 	if filename == "" {
 		http.Error(w, "Filename required", http.StatusBadRequest)
@@ -135,7 +159,8 @@ func handleDownload(w http.ResponseWriter, r *http.Request) {
 
 	filePath := filepath.Join(filesDir, filepath.Clean(filename))
 
-	// Security: prevent path traversal
+	// Proteção contra path traversal (ex: /download/../../etc/passwd).
+	// Compara os caminhos absolutos para garantir que o arquivo está dentro de filesDir.
 	absFilesDir, _ := filepath.Abs(filesDir)
 	absFilePath, _ := filepath.Abs(filePath)
 	if !strings.HasPrefix(absFilePath, absFilesDir) {
@@ -159,10 +184,10 @@ func handleDownload(w http.ResponseWriter, r *http.Request) {
 	fileSize := stat.Size()
 	contentType := "application/octet-stream"
 
-	// Handle Range Request
 	rangeHeader := r.Header.Get("Range")
 	if rangeHeader != "" {
-		// Parse Range: bytes=START-END
+		// ── RANGE REQUEST (retomada de download) ────────────────────────────
+		// Formato esperado: "bytes=START-END" ou "bytes=START-"
 		rangeStr := strings.TrimPrefix(rangeHeader, "bytes=")
 		parts := strings.Split(rangeStr, "-")
 
@@ -180,7 +205,7 @@ func handleDownload(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		} else {
-			end = fileSize - 1
+			end = fileSize - 1 // sem END explícito: vai até o final do arquivo
 		}
 
 		if start >= fileSize || end >= fileSize || start > end {
@@ -190,26 +215,26 @@ func handleDownload(w http.ResponseWriter, r *http.Request) {
 
 		contentLength := end - start + 1
 
-		// Seek to start position
+		// Posiciona o cursor do arquivo no byte inicial da faixa solicitada.
 		file.Seek(start, io.SeekStart)
 
 		w.Header().Set("Content-Type", contentType)
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, fileSize))
 		w.Header().Set("Content-Length", strconv.FormatInt(contentLength, 10))
 		w.Header().Set("Accept-Ranges", "bytes")
-		w.Header().Set("X-Replica-Name", name)
-		w.WriteHeader(http.StatusPartialContent)
+		w.Header().Set("X-Replica-Name", name) // identifica qual réplica atendeu
+		w.WriteHeader(http.StatusPartialContent) // 206
 
 		log.Printf("[%s] Range request: bytes %d-%d/%d for %s", name, start, end, fileSize, filename)
 
 		sendWithDelay(w, file, contentLength)
 	} else {
-		// Full file request
+		// ── DOWNLOAD COMPLETO ────────────────────────────────────────────────
 		w.Header().Set("Content-Type", contentType)
 		w.Header().Set("Content-Length", strconv.FormatInt(fileSize, 10))
 		w.Header().Set("Accept-Ranges", "bytes")
 		w.Header().Set("X-Replica-Name", name)
-		w.WriteHeader(http.StatusOK)
+		w.WriteHeader(http.StatusOK) // 200
 
 		log.Printf("[%s] Full download: %s (%d bytes)", name, filename, fileSize)
 
@@ -217,12 +242,19 @@ func handleDownload(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// sendWithDelay transmite totalBytes do arquivo para o cliente em chunks de 32KB.
+// O delay configurável simula latência de rede para fins de demonstração.
+//
+// Detecção de desconexão: se w.Write() retornar erro, o coordinator fechou
+// a conexão (ex: fez failover para outra réplica). Nesse caso, a função
+// encerra silenciosamente, liberando recursos da goroutine do handler.
 func sendWithDelay(w http.ResponseWriter, file *os.File, totalBytes int64) {
 	flusher, canFlush := w.(http.Flusher)
-	buf := make([]byte, 32*1024) // 32KB chunks
+	buf := make([]byte, 32*1024) // 32KB por chunk
 	var sent int64
 
 	for sent < totalBytes {
+		// Calcula quantos bytes ler nesta iteração (pode ser menor no último chunk).
 		toRead := int64(len(buf))
 		remaining := totalBytes - sent
 		if toRead > remaining {
@@ -237,15 +269,19 @@ func sendWithDelay(w http.ResponseWriter, file *os.File, totalBytes int64) {
 
 		written, err := w.Write(buf[:n])
 		if err != nil {
+			// Coordinator fechou a conexão — encerra sem erro (comportamento esperado
+			// durante failover: o coordinator abre nova conexão com outra réplica).
 			log.Printf("[%s] Write error after %d bytes (client disconnected?): %v", name, sent, err)
 			return
 		}
 		sent += int64(written)
 
 		if canFlush {
-			flusher.Flush()
+			flusher.Flush() // envia o chunk imediatamente sem esperar buffer cheio
 		}
 
+		// Delay artificial para demonstrar o failover em câmera lenta.
+		// Em produção, definir --delay=0 para máxima performance.
 		if delay > 0 {
 			time.Sleep(delay)
 		}
@@ -254,6 +290,8 @@ func sendWithDelay(w http.ResponseWriter, file *os.File, totalBytes int64) {
 	log.Printf("[%s] Transfer complete: %d bytes sent", name, sent)
 }
 
+// getLocalIP retorna o primeiro endereço IPv4 não-loopback da máquina.
+// Usado para exibir o endereço acessível na rede local ao iniciar o servidor.
 func getLocalIP() string {
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
